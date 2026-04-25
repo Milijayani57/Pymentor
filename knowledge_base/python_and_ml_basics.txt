@@ -1,0 +1,49 @@
+Python basics - a short reference for PyMentor
+
+Lists and indexing.
+A Python list is zero indexed. If a list has n elements, the valid indexes are 0 through n-1. Writing range(len(items)) produces exactly those indexes. Writing range(len(items) + 1) produces one index past the end, which causes an IndexError when you try to access items[i].
+
+The range function.
+range(n) produces integers from 0 up to but not including n. So range(3) gives 0, 1, 2. range(a, b) gives a through b-1. range(a, b, step) skips by step. To loop over a list's indexes use range(len(items)). To loop over values directly use for x in items. To loop over both use for i, x in enumerate(items).
+
+Mutable default arguments.
+A default argument expression is evaluated exactly once at function definition time, not each time the function is called. If you write def f(x, acc=[]): the same list is shared across all calls. To avoid this, write def f(x, acc=None): and then inside the function say if acc is None: acc = [].
+
+Dictionary access.
+Writing d[key] raises KeyError when the key is missing. Writing d.get(key) returns None instead, and d.get(key, default) returns default. The expression key in d returns True or False without raising.
+
+Type conversions.
+input() always returns a string. To compare its result to a number, convert with int() or float(). The + operator between a string and a number raises TypeError. Use str(n) or an f-string like f"count: {n}".
+
+String and number rules.
+7 / 2 is 3.5 (float division). 7 // 2 is 3 (integer division). 7 % 2 is 1 (remainder). The ** operator is exponent: 2 ** 3 is 8.
+
+Equality versus assignment.
+A single = assigns a value. A double == tests equality. In an if or while condition you want ==. Using = inside a condition is a SyntaxError in modern Python.
+
+Classes and self.
+Every instance method takes self as its first parameter. When you write obj.method(x), Python automatically passes obj as self, and x becomes the second parameter. Forgetting self in the definition causes TypeError on call.
+
+Shadowing built-ins.
+Names like list, dict, str, int, sum, max, min, len are built-in functions. Using them as variable names hides the function for the rest of your scope. Prefer names like items, counts, totals, or numbers.
+
+Common machine learning concepts.
+
+Supervised learning is learning from labeled examples. Given inputs and known outputs, the model learns a function that predicts outputs for new inputs. Classification predicts a category. Regression predicts a continuous number.
+
+Unsupervised learning finds structure in unlabeled data. Clustering groups similar points. Dimensionality reduction compresses many features into fewer.
+
+A train test split separates data into a portion used for fitting and a portion used for measuring how well the model generalizes. A common split is 80 percent train and 20 percent test.
+
+Overfitting happens when a model learns the training data too specifically and performs poorly on new data. Symptoms include very high training accuracy but much lower test accuracy. Remedies include more data, regularization, and simpler models.
+
+A neural network is a stack of layers of weighted sums followed by nonlinear activation functions. Training adjusts the weights to minimize a loss function using gradient descent.
+
+Gradient descent updates parameters in the direction that reduces the loss. The learning rate controls the step size. Too large and training diverges. Too small and it converges very slowly.
+
+Cross validation splits the training set into k parts, trains on k-1 parts and validates on the remaining one, rotating through all parts. It produces a more reliable performance estimate than a single split.
+
+A confusion matrix for classification shows how often each true class was predicted as each class. From it you can compute precision, recall, and F1.
+
+Pandas basics.
+A DataFrame is a two dimensional labeled table. Create one with pd.DataFrame(data). Access a column with df['name']. Filter rows with df[df['age'] > 30]. Group and aggregate with df.groupby('category').mean(). Read CSV with pd.read_csv(path).

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PyMentor</title>
+<link rel="stylesheet" href="styles.css">
+<!-- CodeMirror for syntax highlighting -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/neat.min.css">
+</head>
+<body>
+
+<div id="app">
+
+<!-- Login / Register view -->
+<div v-if="!token" class="auth-wrap">
+  <div class="auth-card">
+    <h1 class="app-title">PyMentor</h1>
+    <p class="tagline">A Python tutor that diagnoses, scaffolds, and practices.</p>
+
+    <div class="tab-row">
+      <button :class="{active: mode==='login'}" @click="mode='login'">Login</button>
+      <button :class="{active: mode==='register'}" @click="mode='register'">Register</button>
+    </div>
+
+    <label>Email</label>
+    <input type="email" v-model="email" placeholder="you@example.com">
+
+    <label>Password</label>
+    <input type="password" v-model="password" placeholder="minimum 6 characters">
+
+    <button class="primary" @click="submitAuth" :disabled="busy">
+      {{ busy ? 'Please wait...' : (mode === 'login' ? 'Sign in' : 'Create account') }}
+    </button>
+
+    <p v-if="authError" class="error">{{ authError }}</p>
+  </div>
+</div>
+
+<!-- Main app -->
+<div v-else class="main-wrap">
+
+  <header class="topbar">
+    <div class="brand">PyMentor</div>
+    <nav>
+      <button :class="{active: view==='chat'}" @click="view='chat'">Chat</button>
+      <button :class="{active: view==='tutor'}" @click="view='tutor'">Code Tutor</button>
+      <button :class="{active: view==='profile'}" @click="loadProfile()">Profile</button>
+    </nav>
+    <div class="user-info">
+      <span class="email">{{ email }}</span>
+      <button class="link" @click="logout">Sign out</button>
+    </div>
+  </header>
+
+  <!-- Chat view -->
+  <section v-if="view==='chat'" class="chat-view">
+    <div class="chat-header">
+      <span class="chat-header-title">Chat</span>
+      <button class="clear-chat-btn" @click="clearChat" :disabled="!messages.length">Clear chat</button>
+    </div>
+    <div class="messages" ref="messagesBox">
+      <div v-if="!messages.length" class="empty">
+        Ask any Python or pandas question. Answers are grounded in the indexed documentation.
+      </div>
+
+      <div v-for="(m, i) in messages" :key="m.id || i" :class="['msg-row', m.role]">
+        <div :class="['bubble', m.role]">
+          <div class="bubble-meta">
+            <span class="bubble-author">{{ m.role === 'user' ? 'You' : 'PyMentor' }}</span>
+            <span v-if="m.role === 'assistant' && m.provider" class="provider-tag">via {{ m.provider }}</span>
+          </div>
+          <div class="bubble-body" v-html="renderMarkdown(m.content)"></div>
+
+          <!-- Feedback icons only on assistant replies with a saved id -->
+          <div v-if="m.role === 'assistant' && m.id" :class="['feedback-bar', m.feedback ? 'has-feedback' : '']">
+            <button
+              :class="['icon-btn', m.feedback === 'like' ? 'active-like' : '']"
+              :title="m.feedback === 'like' ? 'You liked this (click to remove)' : 'Like'"
+              @click="toggleFeedback(m, 'like')"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 10v12"/>
+                <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H7V10l4.34-8.66A1 1 0 0 1 12.24 1H13a2 2 0 0 1 2 2z"/>
+              </svg>
+            </button>
+            <button
+              :class="['icon-btn', m.feedback === 'dislike' ? 'active-dislike' : '']"
+              :title="m.feedback === 'dislike' ? 'You disliked this (click to remove)' : 'Dislike'"
+              @click="toggleFeedback(m, 'dislike')"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 14V2"/>
+                <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H17v12l-4.34 8.66a1 1 0 0 1-.92.34H11a2 2 0 0 1-2-2z"/>
+              </svg>
+            </button>
+            <div class="ref-wrap" v-if="m.sources && m.sources.length">
+              <button class="icon-btn" :title="'Show ' + m.sources.length + ' reference(s)'" @click="toggleRefs(m)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                </svg>
+                <span class="ref-count">{{ m.sources.length }}</span>
+              </button>
+              <div v-if="m._showRefs" class="ref-popover" @click.stop>
+                <div class="ref-pop-head">
+                  <span>References</span>
+                  <button class="link" @click="m._showRefs = false">close</button>
+                </div>
+                <div v-for="(s, si) in m.sources" :key="si" class="ref-item">
+                  <div class="ref-item-head">
+                    <strong>{{ s.source }}</strong>
+                    <span v-if="s.page" class="ref-page">page {{ s.page }}</span>
+                  </div>
+                  <div v-if="s.snippet" class="ref-snippet">{{ s.snippet }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="chatBusy" class="msg-row assistant">
+        <div class="bubble assistant">
+          <div class="bubble-meta"><span class="bubble-author">PyMentor</span></div>
+          <div class="bubble-body muted">Thinking...</div>
+        </div>
+      </div>
+    </div>
+    <div class="composer">
+      <textarea v-model="chatInput" @keydown.ctrl.enter="sendChat" placeholder="Ask a Python question... (Ctrl+Enter to send)"></textarea>
+      <button class="primary" @click="sendChat" :disabled="chatBusy || !chatInput.trim()">Send</button>
+    </div>
+  </section>
+
+  <!-- Tutor view -->
+  <section v-if="view==='tutor'" class="tutor-view">
+    <div class="tutor-left">
+      <div class="panel-head">Your code</div>
+      <div class="editor-hint">Write or paste Python code below, then click Run and diagnose.</div>
+      <textarea id="code-editor"></textarea>
+      <div class="tutor-controls">
+        <button class="primary" @click="runCode" :disabled="tutorBusy">
+          {{ tutorBusy ? 'Running...' : 'Run and diagnose' }}
+        </button>
+        <button class="secondary" @click="resetTutor" :disabled="tutorBusy">Reset</button>
+      </div>
+      <div class="stdin-block">
+        <label class="stdin-label" for="stdin-box">Program input (stdin, optional)</label>
+        <textarea
+          id="stdin-box"
+          v-model="tutorStdin"
+          rows="3"
+          placeholder="One line per input() call. Example for 3 inputs:&#10;5&#10;7&#10;hello"
+        ></textarea>
+        <div class="stdin-hint">Each line is read by one input() call, in order.</div>
+      </div>
+    </div>
+
+    <div class="tutor-right">
+      <div class="panel-head">Execution result</div>
+      <div v-if="!execution" class="empty">Run your code to see the output and get a tutor hint.</div>
+      <div v-else>
+        <div class="exec-row"><span class="label">Status:</span> <span :class="['status', execution.success ? 'ok' : 'err']">{{ execution.status }}</span></div>
+        <div v-if="execution.time" class="exec-row"><span class="label">Time:</span> {{ execution.time }}s</div>
+        <div v-if="execution.stdout" class="exec-block">
+          <div class="block-head">stdout</div>
+          <pre>{{ execution.stdout }}</pre>
+        </div>
+        <div v-if="execution.stderr" class="exec-block err">
+          <div class="block-head">stderr</div>
+          <pre>{{ execution.stderr }}</pre>
+        </div>
+        <div v-if="execution.compile_output" class="exec-block err">
+          <div class="block-head">compile output</div>
+          <pre>{{ execution.compile_output }}</pre>
+        </div>
+      </div>
+
+      <div v-if="misconception" class="misconception-card">
+        <div class="mc-name">Detected: {{ misconception.name }}</div>
+      </div>
+
+      <div v-if="hint" class="hint-card">
+        <div class="hint-head">
+          Tutor hint
+          <span class="level-badge">{{ hintLevelLabel }}</span>
+          <span v-if="hintProvider" class="provider-tag">via {{ hintProvider }}</span>
+        </div>
+        <div class="hint-body" v-html="renderMarkdown(hint)"></div>
+        <div class="hint-actions">
+          <button v-if="hintLevel !== 'explanation'" class="secondary" @click="nextHint" :disabled="hintBusy">
+            {{ hintBusy ? 'Loading...' : 'I need more help' }}
+          </button>
+          <button v-if="misconception" class="secondary" @click="requestPractice" :disabled="practiceBusy">
+            {{ practiceBusy ? 'Creating...' : 'Give me a practice problem' }}
+          </button>
+        </div>
+      </div>
+
+      <div v-if="practice" class="practice-card">
+        <div class="panel-head">
+          Practice exercise
+          <span v-if="practice.provider" class="provider-tag">via {{ practice.provider }}</span>
+        </div>
+        <div class="practice-q">{{ practice.question }}</div>
+        <div class="practice-starter-note">Click below to load the starter code into the editor on the left.</div>
+        <div class="exec-block">
+          <div class="block-head">Starter code (preview)</div>
+          <pre>{{ practice.starter_code }}</pre>
+        </div>
+        <div class="exec-block">
+          <div class="block-head">Reference solution <span v-if="practice.validated" class="valid-tag">validated</span></div>
+          <pre>{{ practice.reference_solution }}</pre>
+        </div>
+        <button class="primary" @click="loadPracticeIntoEditor">Open in editor to solve</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Profile view -->
+  <section v-if="view==='profile'" class="profile-view">
+    <h2>Your learning profile</h2>
+    <div v-if="!profile.items || !profile.items.length" class="empty">
+      No misconceptions recorded yet. Submit some code in the Code Tutor to build your profile.
+    </div>
+    <table v-else class="profile-table">
+      <thead>
+        <tr><th>Concept</th><th>Times seen</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="(it, i) in profile.items" :key="i">
+          <td>{{ it.name }}</td>
+          <td>{{ it.count }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.4.38/vue.global.prod.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
